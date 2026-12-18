@@ -59,13 +59,8 @@
     .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 22px; }
     .panel h2 { color: var(--gold); font-size: 1.18rem; margin-bottom: 14px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-    .upload-row { display: flex; gap: 8px; align-items: center; }
-    .btn-upload {
-      background: rgba(139,92,246,0.22); border: 1px solid rgba(139,92,246,0.5);
-      color: #ede9fe; padding: 10px 14px; border-radius: 10px; cursor: pointer; font-weight: 700; white-space: nowrap;
-    }
-    .preview-img { width: 105px; height: 105px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; display: none; }
-    .status-note { font-size: 0.85rem; color: var(--gold); margin-top: 6px; min-height: 20px; }
+    .preview-img { width: 140px; height: 140px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; display: none; }
+    .hint { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
     .products-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 16px; }
     .item-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; overflow: hidden; }
     .item-card img { width: 100%; height: 160px; object-fit: cover; }
@@ -123,19 +118,12 @@
               <option value="false">نفذت الكمية</option>
             </select>
           </div>
-          <div class="form-group">
-            <label>رفع صورة تلقائي على ImgBB</label>
-            <div class="upload-row">
-              <input type="file" id="prodFile" accept="image/*" />
-              <button type="button" class="btn-upload" id="uploadImgBtn">رفع</button>
-            </div>
-            <div class="status-note" id="uploadStatus"></div>
-          </div>
         </div>
 
         <div class="form-group">
-          <label>رابط الصورة المباشر (يُملأ تلقائياً بعد الرفع أو الصقه يدوياً)</label>
-          <input type="url" id="prodImageUrl" placeholder="https://i.ibb.co/..." />
+          <label>رابط الصورة المباشر (من ImgLink أو أي استضافة) *</label>
+          <input type="url" id="prodImageUrl" required placeholder="https://..." />
+          <div class="hint">ارفع الصورة على ImgLink يدوي، انسخ الرابط المباشر، والصقه هنا.</div>
           <img id="imgPreview" class="preview-img" alt="معاينة" />
         </div>
 
@@ -161,13 +149,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     import { getDatabase, ref, push, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
-
-    const IMGBB_UPLOAD_URL = "https://api.imgbb.com/1/upload";
-    const IMGBB_API_KEYS = [
-      "406bf492979f81ab4f063e4e333"
-      // لو ضفت مفتاح احتياطي من ImgBB حطه هنا:
-      // "SECOND_IMGBB_API_KEY"
-    ];
 
     const firebaseConfig = {
       apiKey: "AIzaSyBs7kpZZeBztteeiW6Ov-7MP8MRFDAIRvE",
@@ -212,65 +193,18 @@
 
     document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
 
-    async function uploadToImgBB(file) {
-      let lastError = "فشل الرفع على ImgBB";
-      for (const key of IMGBB_API_KEYS) {
-        if (!key) continue;
-        const formData = new FormData();
-        formData.append("image", file);
-        try {
-          const res = await fetch(`${IMGBB_UPLOAD_URL}?key=${encodeURIComponent(key)}`, {
-            method: "POST",
-            body: formData
-          });
-          const data = await res.json();
-          if (data.success && (data.data?.display_url || data.data?.url)) {
-            return data.data.display_url || data.data.url;
-          }
-          lastError = data.error?.message || `فشل الرفع (${res.status})`;
-        } catch (err) {
-          lastError = err.message || "مشكلة اتصال";
-        }
-      }
-      throw new Error(lastError);
-    }
-
-    document.getElementById("uploadImgBtn").addEventListener("click", async () => {
-      const fileInput = document.getElementById("prodFile");
-      const statusEl = document.getElementById("uploadStatus");
-      const file = fileInput.files[0];
-
-      if (!file) {
-        statusEl.textContent = "اختار صورة أولاً.";
-        return;
-      }
-
-      const uploadBtn = document.getElementById("uploadImgBtn");
-      uploadBtn.disabled = true;
-      statusEl.textContent = "جاري رفع الصورة على ImgBB...";
-
-      try {
-        const url = await uploadToImgBB(file);
-        document.getElementById("prodImageUrl").value = url;
-        const prev = document.getElementById("imgPreview");
-        prev.src = url;
-        prev.style.display = "block";
-        statusEl.textContent = "تم الرفع وحفظ الرابط بنجاح ✅";
-      } catch (err) {
-        statusEl.textContent = "خطأ أثناء الرفع: " + err.message;
-      } finally {
-        uploadBtn.disabled = false;
-      }
-    });
-
+    const prev = document.getElementById("imgPreview");
     document.getElementById("prodImageUrl").addEventListener("input", (e) => {
-      const prev = document.getElementById("imgPreview");
-      if (e.target.value.trim()) {
-        prev.src = e.target.value.trim();
+      const url = e.target.value.trim();
+      if (url) {
+        prev.src = url;
         prev.style.display = "block";
       } else {
         prev.style.display = "none";
       }
+    });
+    prev.addEventListener("error", () => {
+      prev.style.display = "none";
     });
 
     document.getElementById("productForm").addEventListener("submit", async (e) => {
@@ -321,7 +255,7 @@
       }
       list.innerHTML = products.map(p => `
         <div class="item-card">
-          <img src="${p.image || 'https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'}" alt="${p.name}" />
+          <img src="${p.image || 'https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'" />
           <div class="item-body">
             <div class="item-title">${p.name}</div>
             <div class="item-price">${Number(p.price || 0).toLocaleString()} ج.م • ${p.available !== false ? 'متاح' : 'نفذت'}</div>
@@ -343,7 +277,6 @@
       document.getElementById("prodDesc").value = p.description || "";
       document.getElementById("prodAvailable").value = String(p.available !== false);
       document.getElementById("prodImageUrl").value = p.image || "";
-      const prev = document.getElementById("imgPreview");
       if (p.image) { prev.src = p.image; prev.style.display = "block"; }
       else prev.style.display = "none";
       document.getElementById("formTitle").textContent = "✏️ تعديل المنتج";
@@ -359,8 +292,7 @@
     function resetForm() {
       document.getElementById("productForm").reset();
       document.getElementById("editId").value = "";
-      document.getElementById("uploadStatus").textContent = "";
-      document.getElementById("imgPreview").style.display = "none";
+      prev.style.display = "none";
       document.getElementById("formTitle").textContent = "➕ إضافة منتج جديد";
       document.getElementById("cancelEditBtn").style.display = "none";
     }
