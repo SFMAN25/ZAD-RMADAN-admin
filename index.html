@@ -261,7 +261,6 @@
     document.getElementById("prodPrice").addEventListener("input", updateDiscountPreview);
     document.getElementById("prodOldPrice").addEventListener("input", updateDiscountPreview);
 
-    /* ---------------- طرق الدفع ---------------- */
     function listenPayments() {
       onValue(ref(db, "paymentMethods"), (snap) => {
         const val = snap.val() || {};
@@ -357,7 +356,6 @@
       }
     });
 
-    /* ---------------- المنتجات ---------------- */
     const prev = document.getElementById("imgPreview");
     document.getElementById("prodImageUrl").addEventListener("input", (e) => {
       const url = e.target.value.trim();
