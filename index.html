@@ -65,6 +65,7 @@
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
     .preview-img { width: 140px; height: 140px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; display: none; }
     .hint { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+    .status-ok { font-size: 0.86rem; color: #86efac; margin-top: 8px; min-height: 20px; font-weight: 700; }
     .discount-preview { font-size: 0.86rem; color: #86efac; margin-top: 6px; min-height: 20px; font-weight: 700; }
     .products-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 16px; }
     .item-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; overflow: hidden; }
@@ -112,6 +113,23 @@
         <button class="btn-danger" id="logoutBtn">تسجيل خروج</button>
       </div>
     </div>
+
+    <section class="panel">
+      <h2>📲 رقم واتساب استقبال الأوردرات</h2>
+      <form id="whatsappForm">
+        <div class="grid-2">
+          <div class="form-group">
+            <label>رقم واتساب المستلم *</label>
+            <input type="tel" id="waPhoneInput" required placeholder="01285577074 أو 201285577074" />
+            <div class="hint">اكتب الرقم المصري (مثال: 01285577074) وهيتم تحويله تلقائياً لصيغة واتساب الدولية 201285577074.</div>
+          </div>
+          <div class="form-group" style="display:flex; align-items:flex-end;">
+            <button type="submit" class="btn-primary" id="saveWaBtn" style="max-width:260px;">حفظ رقم الواتساب</button>
+          </div>
+        </div>
+        <div class="status-ok" id="waStatus"></div>
+      </form>
+    </section>
 
     <section class="panel">
       <h2>💳 إدارة طرق الدفع للعملاء</h2>
@@ -201,6 +219,8 @@
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     import { getDatabase, ref, push, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 
+    const DEFAULT_WHATSAPP = "201285577074";
+
     const firebaseConfig = {
       apiKey: "AIzaSyBs7kpZZeBztteeiW6Ov-7MP8MRFDAIRvE",
       authDomain: "rmadan-55897.firebaseapp.com",
@@ -219,10 +239,19 @@
     let products = [];
     let paymentMethods = [];
 
+    function normalizeEgWhatsapp(raw) {
+      const digits = String(raw || "").replace(/\D/g, "");
+      if (!digits) return DEFAULT_WHATSAPP;
+      if (digits.startsWith("20")) return digits;
+      if (digits.startsWith("0")) return "2" + digits;
+      return "20" + digits;
+    }
+
     onAuthStateChanged(auth, (user) => {
       if (user) {
         document.getElementById("loginSection").style.display = "none";
         document.getElementById("dashboard").style.display = "block";
+        listenWhatsappSetting();
         listenProducts();
         listenPayments();
       } else {
@@ -245,6 +274,34 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
+
+    function listenWhatsappSetting() {
+      onValue(ref(db, "settings/whatsappNumber"), (snap) => {
+        const saved = normalizeEgWhatsapp(snap.val() || DEFAULT_WHATSAPP);
+        const input = document.getElementById("waPhoneInput");
+        if (document.activeElement !== input) {
+          input.value = saved.startsWith("20") ? "0" + saved.slice(2) : saved;
+        }
+        document.getElementById("waStatus").textContent = `الرقم النشط حالياً في صفحة العملاء: ${saved}`;
+      });
+    }
+
+    document.getElementById("whatsappForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const normalized = normalizeEgWhatsapp(document.getElementById("waPhoneInput").value);
+      const btn = document.getElementById("saveWaBtn");
+      btn.disabled = true;
+      btn.textContent = "جاري الحفظ...";
+      try {
+        await set(ref(db, "settings/whatsappNumber"), normalized);
+        document.getElementById("waStatus").textContent = `تم حفظ وتحديث الرقم بنجاح: ${normalized}`;
+      } catch (err) {
+        alert("تعذر حفظ الرقم: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "حفظ رقم الواتساب";
+      }
+    });
 
     function updateDiscountPreview() {
       const price = Number(document.getElementById("prodPrice").value || 0);
