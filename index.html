@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>أدمن ذاد رمضان | إدارة المنتجات وطرق الدفع</title>
+  <title>أدمن ذاد رمضان | إدارة المنتجات والخصومات وطرق الدفع</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -65,12 +65,15 @@
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
     .preview-img { width: 140px; height: 140px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; display: none; }
     .hint { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+    .discount-preview { font-size: 0.86rem; color: #86efac; margin-top: 6px; min-height: 20px; font-weight: 700; }
     .products-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 16px; }
     .item-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; overflow: hidden; }
     .item-card img { width: 100%; height: 160px; object-fit: cover; }
     .item-body { padding: 12px; }
     .item-title { font-weight: 800; margin-bottom: 4px; }
     .item-price { color: var(--gold); font-weight: 900; margin-bottom: 8px; }
+    .old-price-inline { color: var(--muted); text-decoration: line-through; font-size: 0.88rem; margin-left: 6px; font-weight: 600; }
+    .sale-tag { color: #86efac; font-size: 0.82rem; margin-right: 6px; }
     .item-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .payments-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
     .pay-row {
@@ -110,7 +113,6 @@
       </div>
     </div>
 
-    <!-- إدارة طرق الدفع -->
     <section class="panel">
       <h2>💳 إدارة طرق الدفع للعملاء</h2>
       <form id="paymentForm">
@@ -142,7 +144,6 @@
       <div class="payments-list" id="paymentsList"></div>
     </section>
 
-    <!-- إضافة وتعديل الفوانيس المصرية -->
     <section class="panel">
       <h2 id="formTitle">➕ إضافة فانوس مصري جديد</h2>
       <form id="productForm">
@@ -153,8 +154,13 @@
             <input type="text" id="prodName" required placeholder="مثال: فانوس صاج خيامية مصري" />
           </div>
           <div class="form-group">
-            <label>السعر (ج.م) *</label>
-            <input type="number" id="prodPrice" required min="1" placeholder="450" />
+            <label>السعر الحالي بعد الخصم (ج.م) *</label>
+            <input type="number" id="prodPrice" required min="1" placeholder="750" />
+          </div>
+          <div class="form-group">
+            <label>السعر قبل الخصم (اختياري)</label>
+            <input type="number" id="prodOldPrice" min="1" placeholder="1000" />
+            <div class="discount-preview" id="discountPreview"></div>
           </div>
           <div class="form-group">
             <label>حالة المنتج</label>
@@ -239,6 +245,21 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
+
+    function updateDiscountPreview() {
+      const price = Number(document.getElementById("prodPrice").value || 0);
+      const oldPrice = Number(document.getElementById("prodOldPrice").value || 0);
+      const el = document.getElementById("discountPreview");
+      if (oldPrice > price && price > 0) {
+        const diff = oldPrice - price;
+        const pct = Math.round((diff / oldPrice) * 100);
+        el.textContent = `خصم ${pct}% (توفير ${diff.toLocaleString()} ج.م)`;
+      } else {
+        el.textContent = "";
+      }
+    }
+    document.getElementById("prodPrice").addEventListener("input", updateDiscountPreview);
+    document.getElementById("prodOldPrice").addEventListener("input", updateDiscountPreview);
 
     /* ---------------- طرق الدفع ---------------- */
     function listenPayments() {
@@ -350,6 +371,8 @@
       const editId = document.getElementById("editId").value;
       const name = document.getElementById("prodName").value.trim();
       const price = Number(document.getElementById("prodPrice").value);
+      const rawOld = Number(document.getElementById("prodOldPrice").value || 0);
+      const originalPrice = rawOld > price ? rawOld : null;
       const description = document.getElementById("prodDesc").value.trim();
       const available = document.getElementById("prodAvailable").value === "true";
       const image = document.getElementById("prodImageUrl").value.trim();
@@ -358,12 +381,14 @@
       saveBtn.disabled = true;
       saveBtn.textContent = "جاري الحفظ...";
 
+      const payload = { name, price, originalPrice, description, available, image };
+
       try {
         if (editId) {
-          await update(ref(db, `products/${editId}`), { name, price, description, available, image });
+          await update(ref(db, `products/${editId}`), payload);
         } else {
           const newRef = push(ref(db, "products"));
-          await set(newRef, { name, price, description, available, image, createdAt: Date.now() });
+          await set(newRef, { ...payload, createdAt: Date.now() });
         }
         resetForm();
       } catch (err) {
@@ -391,19 +416,30 @@
         list.innerHTML = `<p style="color:var(--muted);">مفيش فوانيس متسجلة لسه.</p>`;
         return;
       }
-      list.innerHTML = products.map(p => `
-        <div class="item-card">
-          <img src="${p.image || 'https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'" />
-          <div class="item-body">
-            <div class="item-title">${p.name}</div>
-            <div class="item-price">${Number(p.price || 0).toLocaleString()} ج.م • ${p.available !== false ? 'متاح' : 'نفذت'}</div>
-            <div class="item-actions">
-              <button class="btn-edit" onclick="editProduct('${p.id}')">تعديل</button>
-              <button class="btn-danger" onclick="removeProduct('${p.id}')">حذف</button>
+      list.innerHTML = products.map(p => {
+        const price = Number(p.price || 0);
+        const oldPrice = Number(p.originalPrice || 0);
+        const hasSale = oldPrice > price && price > 0;
+        const pct = hasSale ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
+        return `
+          <div class="item-card">
+            <img src="${p.image || 'https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/400x250/0f172a/f5c542?text=Zad+Ramadan'" />
+            <div class="item-body">
+              <div class="item-title">${p.name}</div>
+              <div class="item-price">
+                ${hasSale ? `<span class="old-price-inline">${oldPrice.toLocaleString()}</span>` : ""}
+                ${price.toLocaleString()} ج.م
+                ${hasSale ? `<span class="sale-tag">-${pct}%</span>` : ""}
+                • ${p.available !== false ? 'متاح' : 'نفذت'}
+              </div>
+              <div class="item-actions">
+                <button class="btn-edit" onclick="editProduct('${p.id}')">تعديل</button>
+                <button class="btn-danger" onclick="removeProduct('${p.id}')">حذف</button>
+              </div>
             </div>
           </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     window.editProduct = function(id) {
@@ -412,11 +448,13 @@
       document.getElementById("editId").value = p.id;
       document.getElementById("prodName").value = p.name || "";
       document.getElementById("prodPrice").value = p.price || "";
+      document.getElementById("prodOldPrice").value = p.originalPrice || "";
       document.getElementById("prodDesc").value = p.description || "";
       document.getElementById("prodAvailable").value = String(p.available !== false);
       document.getElementById("prodImageUrl").value = p.image || "";
       if (p.image) { prev.src = p.image; prev.style.display = "block"; }
       else prev.style.display = "none";
+      updateDiscountPreview();
       document.getElementById("formTitle").textContent = "✏️ تعديل الفانوس";
       document.getElementById("cancelEditBtn").style.display = "inline-block";
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -430,6 +468,7 @@
     function resetForm() {
       document.getElementById("productForm").reset();
       document.getElementById("editId").value = "";
+      document.getElementById("discountPreview").textContent = "";
       prev.style.display = "none";
       document.getElementById("formTitle").textContent = "➕ إضافة فانوس مصري جديد";
       document.getElementById("cancelEditBtn").style.display = "none";
